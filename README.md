@@ -1,173 +1,435 @@
-# JSON Lines Parser — Node.js Challenge
+# JSONL Parser — Bug Fix & Robust Error Handling
+
+A robust Node.js JSON Lines (JSONL) parser that processes records independently, handles malformed JSON gracefully, skips blank lines, and reports structured errors with accurate 1-based line numbers.
+
+The project was developed as part of an AI coding challenge focused on debugging, test-driven development, error handling, and clean software engineering practices.
+
+---
 
 ## Overview
 
-A small, production-quality Node.js application that parses [JSON Lines](https://jsonlines.org/) (JSONL) input line by line. Malformed records are captured as structured errors; valid records are never lost because of a later invalid line.
+JSONL (JSON Lines) is a format where each line contains a separate JSON value.
+
+A common parser failure is to stop processing the entire file when one line contains malformed JSON. This project solves that problem by processing each line independently.
+
+### Key behavior
+
+* Valid JSON records are added to `ok`.
+* Blank and whitespace-only lines are skipped.
+* Malformed JSON is added to `errors`.
+* Trailing commas are correctly treated as invalid JSON.
+* Parsing continues after invalid lines.
+* Previously valid records are never discarded.
+* Errors contain the corresponding 1-based line number and reason.
+
+---
+
+## Features
+
+* ✅ Line-by-line JSONL parsing
+* ✅ Valid JSON record extraction
+* ✅ Blank-line handling
+* ✅ Whitespace-only line handling
+* ✅ Malformed JSON detection
+* ✅ Trailing comma detection
+* ✅ Structured error reporting
+* ✅ 1-based line numbers
+* ✅ Continues parsing after errors
+* ✅ Preserves valid records around invalid lines
+* ✅ CLI for parsing JSONL files
+* ✅ Comprehensive Jest test suite
+* ✅ Handles Windows-style `\r\n` line endings
+* ✅ Handles empty and whitespace-only input
+* ✅ Handles nested JSON objects
+* ✅ Handles invalid input safely
+
+---
+
+## Tech Stack
+
+* **Node.js** — Runtime
+* **JavaScript** — Implementation language
+* **Jest** — Unit and regression testing
+* **Git** — Version control
+
+No database, web server, or external API is required because the task is focused on JSONL parsing.
 
 ---
 
 ## Project Structure
 
-```
+```text
 Backend/
 ├── src/
 │   ├── parser/
-│   │   └── jsonlParser.js   ← Core parser (pure function, no I/O)
-│   └── index.js             ← CLI entry point (I/O only)
+│   │   └── jsonlParser.js       # Core JSONL parsing logic
+│   └── index.js                 # CLI entry point
+│
 ├── tests/
-│   └── jsonlParser.test.js  ← Jest regression suite (36 tests)
+│   └── jsonlParser.test.js      # Jest unit and regression tests
+│
 ├── sample/
-│   └── input.jsonl          ← Demo file exercising all scenarios
+│   └── input.jsonl              # Sample JSONL input
+│
 ├── .gitignore
+├── package.json
+├── package-lock.json
 ├── README.md
-├── prompt.md
-└── package.json
+└── prompt.md                    # AI prompts used during development
 ```
-
----
-
-## Installation
-
-```bash
-cd Backend
-npm install
-```
-
----
-
-## Usage
-
-### Parse a JSONL file
-
-```bash
-node src/index.js sample/input.jsonl
-```
-
-### Pipe from stdin
-
-```bash
-echo '{"name":"test"}' | node src/index.js -
-# or omit the dash — no argument also reads stdin
-cat sample/input.jsonl | node src/index.js
-```
-
-### Demo shortcut
-
-```bash
-npm start   # runs: node src/index.js sample/input.jsonl
-```
-
-### Example output
-
-```json
-{
-  "ok": [
-    { "id": 1, "name": "Alice", "role": "admin" },
-    { "id": 2, "name": "Bob",   "role": "user"  }
-  ],
-  "errors": [
-    { "line": 5, "message": "Expected double-quoted property name in JSON at position 33" },
-    { "line": 6, "message": "Expected property name or '}' in JSON at position 1" }
-  ]
-}
-```
-
----
-
-## Parser API
-
-```js
-const { parseJsonLines } = require('./src/parser/jsonlParser');
-
-const result = parseJsonLines(myJsonlString);
-// result.ok     — array of successfully parsed values
-// result.errors — array of { line: Number, message: String }
-```
-
-### Behaviour contract
-
-| Input type | Result |
-|---|---|
-| Valid JSON line | Pushed to `ok` |
-| Blank / whitespace-only line | Silently skipped (not an error) |
-| Malformed JSON | `{ line, message }` pushed to `errors`; parsing continues |
-| Trailing comma (`{"a":1,}`) | Treated as invalid; error recorded |
-| Empty string | `{ ok: [], errors: [] }` |
-| Non-string (null, undefined) | `{ ok: [], errors: [] }` — guarded silently |
-| Windows `\r\n` line endings | Handled correctly |
-
-Line numbers in `errors` are **1-based**.
 
 ---
 
 ## Architecture & Design Decisions
 
-### Pure function parser
-`parseJsonLines` has no side effects. It receives a string and returns a plain object. This makes it trivially unit-testable and reusable outside the CLI.
+The application follows a simple separation of responsibilities.
 
-### Native `JSON.parse` only
-No third-party JSON library is used. V8's built-in `JSON.parse` correctly rejects trailing commas, satisfying the requirement without extra code or dependencies.
+```text
+JSONL File
+    │
+    ▼
+CLI (src/index.js)
+    │
+    ▼
+JSONL Parser (src/parser/jsonlParser.js)
+    │
+    ├── Valid JSON ──────► ok[]
+    │
+    ├── Blank Line ──────► Skip
+    │
+    └── Invalid JSON ────► errors[]
+```
 
-### Per-line `try/catch`
-The entire parsing loop is structured so that each line's `try/catch` is independent. An exception on line N never influences lines N+1…N+k. The `ok` array is append-only; it is never reset or overwritten.
+### Line-by-line error handling
 
-### CommonJS over ESM
-Jest 30 supports ES Modules but requires additional Babel or `--experimental-vm-modules` configuration. Using CommonJS keeps `package.json` minimal and removes a common setup footgun.
+Each line is processed independently.
 
-### CLI reads a file or stdin
-`src/index.js` checks `process.argv[2]`. If it is absent or `"-"`, stdin mode is used. If a path is given, the file is read with `fs.readFileSync` inside a `try/catch` that distinguishes `ENOENT` (file not found) from other read errors.
+Conceptually:
+
+```text
+Read line
+   │
+   ├── Blank? ────────► Skip
+   │
+   ├── Valid JSON? ───► Add to ok
+   │
+   └── Invalid JSON? ─► Add error + continue
+```
+
+The parser does not wrap the entire file processing operation in a single error handler. Instead, errors are handled at the individual-line level.
+
+This ensures that one malformed record cannot prevent valid records later in the file from being processed.
+
+### Standard JSON behavior
+
+The parser uses standard JSON parsing behavior.
+
+For example:
+
+```json
+{"id": 1,}
+```
+
+contains a trailing comma and is not valid standard JSON.
+
+Rather than silently modifying the input, the parser records it as an error and continues processing subsequent lines.
+
+---
+
+## Input Format
+
+The application accepts JSONL text where each non-empty line contains a JSON value.
+
+Example:
+
+```json
+{"id":1,"name":"Alice","role":"admin"}
+{"id":2,"name":"Bob","role":"user"}
+
+{"id":3,"name":"Carol","role":"user"}
+{"id":4,"name":"Invalid",}
+not valid json
+{"id":5,"name":"Dave","role":"guest"}
+```
+
+Blank lines are allowed.
+
+---
+
+## Output Format
+
+The parser returns:
+
+```json
+{
+  "ok": [
+    {
+      "id": 1,
+      "name": "Alice",
+      "role": "admin"
+    }
+  ],
+  "errors": [
+    {
+      "line": 5,
+      "message": "Invalid JSON..."
+    }
+  ]
+}
+```
+
+### Output properties
+
+#### `ok`
+
+Contains successfully parsed JSON values.
+
+#### `errors`
+
+Contains errors encountered while processing individual lines.
+
+Each error contains:
+
+```json
+{
+  "line": 5,
+  "message": "Reason for parsing failure"
+}
+```
+
+Line numbers are **1-based**.
+
+---
+
+## Example
+
+Given:
+
+```text
+{"id":1,"name":"Alice"}
+
+{"id":2,"name":"Bob",}
+invalid json
+{"id":3,"name":"Carol"}
+```
+
+The parser continues after both invalid lines.
+
+Result:
+
+```json
+{
+  "ok": [
+    {
+      "id": 1,
+      "name": "Alice"
+    },
+    {
+      "id": 3,
+      "name": "Carol"
+    }
+  ],
+  "errors": [
+    {
+      "line": 3,
+      "message": "Invalid JSON..."
+    },
+    {
+      "line": 4,
+      "message": "Invalid JSON..."
+    }
+  ]
+}
+```
+
+The valid record on line 5 is still processed even though previous lines contain errors.
+
+---
+
+## Installation
+
+Clone the repository and navigate to the project:
+
+```bash
+cd Backend
+```
+
+Install dependencies:
+
+```bash
+npm install
+```
+
+---
+
+## Running the Application
+
+Run the parser against the sample JSONL file:
+
+```bash
+npm start
+```
+
+You can also provide a JSONL file directly:
+
+```bash
+node src/index.js sample/input.jsonl
+```
+
+The parsed result is printed to the console as formatted JSON.
 
 ---
 
 ## Running Tests
 
+Run the complete Jest test suite:
+
 ```bash
-# Run all tests once
 npm test
-
-# Watch mode (re-runs on file save)
-npm run test:watch
-
-# Coverage report (written to coverage/)
-npm run test:coverage
 ```
 
-The test suite contains **36 tests** across 11 describe blocks, covering every requirement from the challenge specification plus additional edge cases (`null`, `undefined`, scalar JSON values, Windows line endings).
+The project currently contains:
+
+```text
+Test Suites: 1 passed, 1 total
+Tests:       35 passed, 35 total
+```
+
+### Test Coverage
+
+The test suite verifies:
+
+* Valid JSON records
+* Multiple valid records
+* Blank lines
+* Whitespace-only lines
+* Malformed JSON
+* Unquoted JSON keys
+* Trailing commas
+* Continuing after invalid records
+* Preservation of valid records
+* Multiple invalid lines
+* 1-based line numbers
+* Empty input
+* Windows-style line endings
+* Nested JSON objects
+* `null` and `undefined` input
+* JSON scalar values
 
 ---
 
-## The Bugs This Challenge Targets
+## Error Handling
 
-A naïve implementation typically falls into one or more of these traps:
+The parser follows a fail-safe approach.
 
-| Bug | Consequence |
-|---|---|
-| `JSON.parse` on the entire block | Crashes on the first bad line; all subsequent records are lost |
-| No blank-line guard | Parsing `""` raises a spurious `SyntaxError` |
-| Lenient JSON library | Trailing commas silently accepted; invalid data goes undetected |
-| Clearing `ok` on error | Previously valid records are dropped |
-| 0-based line numbers | Error locations are off by one |
+Instead of:
 
-All five are avoided in this implementation.
+```text
+Invalid line
+     ↓
+Throw exception
+     ↓
+Stop entire parser
+```
+
+it uses:
+
+```text
+Invalid line
+     ↓
+Create structured error
+     ↓
+Continue processing
+     ↓
+Process remaining records
+```
+
+This prevents a single malformed record from causing loss of valid records.
 
 ---
 
-## Trade-offs
+## Design Trade-offs
 
-| Decision | Trade-off |
-|---|---|
-| Synchronous `readFileSync` in CLI | Simple and appropriate for small files; would need streaming for very large inputs (multi-GB) |
-| `err.message` taken verbatim from `JSON.parse` | Human-readable and accurate, but the exact wording is V8-specific and may differ across Node.js versions |
-| No explicit rejection of non-object JSON scalars | `JSON.parse('42')` succeeds and is pushed to `ok`. The spec says "JSON objects" but does not explicitly forbid scalars. Documented in tests rather than guarded. |
-| CommonJS module system | Avoids ESM/Jest config complexity; acceptable for a self-contained CLI challenge |
-| No `--help` flag | Keeps the CLI minimal as the spec requires; easy to add with `commander` if needed |
+### Simplicity over overengineering
+
+The application intentionally does not introduce a database, web framework, authentication, or external services because they are not required for a JSONL parsing task.
+
+### In-memory processing
+
+The current implementation processes the complete input text in memory.
+
+This keeps the implementation simple and suitable for the challenge.
+
+For very large JSONL files, a streaming implementation would be more memory-efficient.
+
+### Standard JSON parsing
+
+The parser does not automatically repair malformed JSON such as trailing commas.
+
+This avoids silently changing user input and keeps behavior consistent with standard JSON parsing.
 
 ---
 
-## Future Work
+## Future Improvements
 
-- **Streaming parser** — replace `readFileSync` with a readline stream for memory-efficient processing of very large JSONL files.
-- **Strict object mode** — optional flag to reject non-object JSON values (arrays, scalars) and report them as errors.
-- **`--help` / `--version` flags** — basic CLI ergonomics via `commander` or `yargs`.
-- **Exit code semantics** — return exit code `1` when any parse errors are present, so the CLI can be used in shell pipelines.
-- **Schema validation** — optional JSON Schema validation of each parsed object.
+If this application were developed further, potential improvements include:
+
+* Streaming support for very large JSONL files
+* Configurable maximum line length
+* More detailed per-line status reporting
+* JSON Schema validation
+* Configurable error reporting
+* Support for large file processing with backpressure
+* Additional CLI options
+* Performance benchmarking
+* Integration tests for CLI behavior
+
+---
+
+## AI-Assisted Development
+
+AI tools were used during the development process for planning, implementation, testing, code review, and refinement.
+
+The prompts used during the challenge are documented in:
+
+```text
+prompt.md
+```
+
+The development process followed an iterative approach:
+
+```text
+Planning
+   ↓
+Implementation
+   ↓
+Testing
+   ↓
+Code Review
+   ↓
+Edge-Case Improvements
+   ↓
+Final Verification
+```
+
+---
+
+## Testing Result
+
+### Final Test Status
+
+```text
+PASS tests/jsonlParser.test.js
+
+Test Suites: 1 passed, 1 total
+Tests:       35 passed, 35 total
+Snapshots:   0 total
+```
+
+**35/35 tests passed — 0 failures.**
+
+---
+
+## License
+
+This project was created as part of a coding assessment/challenge.
