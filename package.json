@@ -1,0 +1,27 @@
+{
+  "name": "backend",
+  "version": "1.0.0",
+  "description": "JSON Lines (JSONL) parser — Node.js coding challenge",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js sample/input.jsonl",
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "test:coverage": "jest --coverage"
+  },
+  "keywords": ["jsonl", "parser", "json-lines"],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "jest": "^30.4.2"
+  },
+  "jest": {
+    "testMatch": [
+      "**/tests/**/*.test.js"
+    ],
+    "testPathIgnorePatterns": [
+      "/node_modules/",
+      "/src/tests/"
+    ]
+  }
+}

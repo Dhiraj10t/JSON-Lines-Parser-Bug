@@ -1,0 +1,9 @@
+{"id":1,"name":"Alice","role":"admin"}
+{"id":2,"name":"Bob","role":"user"}
+
+{"id":3,"name":"Carol","role":"user"}
+{"id":4,"name": "trailing comma",}
+{bad json here}
+   
+{"id":7,"name":"Dave","role":"guest"}
+{"id":8,"tags":["node","jsonl"],"active":true}
